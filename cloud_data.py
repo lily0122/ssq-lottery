@@ -41,3 +41,21 @@ def official_snapshot():
                 item['file']=name
             z.writestr('official.provenance.json',json.dumps(manifest,ensure_ascii=False,indent=2))
         return frame,manifest,archive.getvalue()
+
+
+def update_error_message(error):
+    """Public diagnostics: never expose response bodies, proxy URLs or credentials."""
+    import requests
+    if isinstance(error, (requests.Timeout, TimeoutError)):
+        return '官方接口连接或读取超时，请稍后重试；也可在本机采集后导入CSV。'
+    if isinstance(error, requests.HTTPError):
+        status = error.response.status_code if error.response is not None else None
+        return f'官方接口返回HTTP {status or "错误"}，暂时拒绝或无法处理请求。'
+    if isinstance(error, requests.exceptions.JSONDecodeError):
+        return '官方接口返回了非JSON内容，可能是访问限制页面，尚未取得开奖数据。'
+    if isinstance(error, requests.ConnectionError):
+        return '网站服务器无法连接官方接口，请稍后重试；本机能访问不代表云服务器也能访问。'
+    if isinstance(error, (ValueError, KeyError, TypeError)):
+        return '官方返回格式、分页或历史一致性校验未通过，需要站点维护者查看日志核查。'
+    return '更新过程中发生程序异常，需要站点维护者查看日志核查。'
+
