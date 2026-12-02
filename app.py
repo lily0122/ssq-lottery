@@ -1,7 +1,9 @@
 import io
 import json
+import logging
+import uuid
 from dataclasses import asdict
-from cloud_data import ROOT, official_snapshot, check_update
+from cloud_data import ROOT, official_snapshot, check_update, update_error_message
 import pandas as pd
 import streamlit as st
 from lottery import Params, VERSION, SPACE, REDS, validate, demo, number_stats, generate, walk_forward, fingerprint
@@ -45,9 +47,17 @@ try:
                     previous=st.session_state.get('official_snapshot')
                     check_update(previous[0] if previous else d,updated)
                 st.session_state['official_snapshot']=(updated,manifest,archive)
+                st.session_state.pop('update_failure',None)
                 st.sidebar.success('已采用官方返回的最新可用数据')
-            except Exception:
-                st.sidebar.warning('暂时无法取得完整且一致的官方数据，继续使用现有数据。可稍后重试或导入CSV。')
+            except Exception as error:
+                reference=uuid.uuid4().hex[:10]
+                logging.getLogger(__name__).exception('Official update failed [%s]',reference)
+                st.session_state['update_failure']=(update_error_message(error),reference)
+        failure=st.session_state.get('update_failure')
+        if failure:
+            message,reference=failure
+            st.sidebar.warning(f'更新未完成，继续使用现有数据。{message}')
+            st.sidebar.caption(f'诊断编号：{reference}。维护者可在Streamlit应用日志中查找此编号。')
         snapshot=st.session_state.get('official_snapshot')
         if snapshot:
             d,manifest,archive=snapshot
@@ -129,3 +139,4 @@ with bt:
         st.dataframe(detail,width='stretch')
         st.download_button('下载回测逐注明细',detail.to_csv(index=False).encode('utf-8-sig'),'backtest.csv',on_click='ignore')
         st.download_button('下载回测复现记录',json.dumps(meta,ensure_ascii=False,indent=2),'backtest_metadata.json',on_click='ignore')
+
